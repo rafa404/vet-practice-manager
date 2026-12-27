@@ -1,0 +1,65 @@
+name: Verify and publish demo
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SCARF_ANALYTICS: "false"
+  MONGOMS_DISABLE_POSTINSTALL: "1"
+  NPM_CONFIG_IGNORE_SCRIPTS: "true"
+
+jobs:
+  verify:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npm run lint
+      - run: npm run build:preview
+      - run: npm test
+      - name: Check static demo
+        run: |
+          test -s apps/web/dist-preview/index.html
+          test -s apps/web/dist-preview/THIRD-PARTY.txt
+          grep -Fq "connect-src 'none'" apps/web/dist-preview/index.html
+          test -z "$(find apps/web/dist-preview -type l -print -quit)"
+          test -z "$(find apps/web/dist-preview -type f -name '*.map' -print -quit)"
+          printf '%s\n' "$GITHUB_SHA" > apps/web/dist-preview/revision.txt
+      - if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'rafa404/vet-practice-manager'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: apps/web/dist-preview
+          retention-days: 1
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'rafa404/vet-practice-manager' && github.event.repository.private == false
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
