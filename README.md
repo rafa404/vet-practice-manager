@@ -1,6 +1,8 @@
 # Fern Paw · Veterinary practice manager
 
-A veterinary records application with two ways to explore it. Run the **local application** to work with example cases, schedules and invoices. Build the **read-only tour** to explore a fictional dashboard and search three sample pets without an account or database.
+[**Open the read-only tour**](https://rafa404.github.io/vet-practice-manager/) · [Mobile schedule](docs/schedule.png) · [Local patient list](docs/patients-local.png)
+
+Explore a fictional dashboard and search three sample pets without an account. To edit cases, schedules and invoices, run the full application locally. The portfolio version pairs a fresh training database with a separate static tour.
 
 ![Read-only tour showing an example practice dashboard](docs/tour.png)
 
@@ -18,13 +20,13 @@ $env:DEMO_PASSWORD = Read-Host "Choose a new local demo passphrase" -MaskInput
 try { npm run dev } finally { Remove-Item Env:DEMO_PASSWORD -ErrorAction SilentlyContinue }
 ```
 
-Wait for [the health check](http://127.0.0.1:3000/health) to show a connected database. Then open [the web app](http://127.0.0.1:5173/) and sign in as `admin@example.invalid` with the passphrase you just chose. Use Ctrl+C to stop the servers. The API and database run on loopback. Every start creates a fresh training database, four synthetic staff accounts, three households with pets and scheduled visits, and a sample inventory item. Only the local administrator has a known password.
+Wait for [the health check](http://127.0.0.1:3000/health) to show a connected database. Then open [the web app](http://127.0.0.1:5173/) and sign in as `admin@example.invalid` with the passphrase you just chose. Use Ctrl+C to stop the servers. The API and database run on loopback. Every start creates a fresh training database, four synthetic staff accounts, three households, three pets, three appointments, and a sample inventory item. Only the local administrator has a known password.
 
 ### Things to try
 
 - Look up Pip in **Patients** and open the patient profile.
 - In **Workflow**, edit an appointment. A same-day appointment must end after it starts.
-- In **Prescriptions**, create a fictional draft, edit it, issue the example and open the watermarked print view.
+- In **Prescriptions**, create a fictional draft, edit it, issue the example and open the print view marked “Training example only”.
 - Inspect the invoice calculations, activity log and role settings. Signing out invalidates the active account’s sessions on this server.
 
 ## Architecture
@@ -33,12 +35,15 @@ Wait for [the health check](http://127.0.0.1:3000/health) to show a connected da
 flowchart LR
   UI["React · apps/web"] -->|HTTP on loopback| API["NestJS · apps/api"]
   API -->|Mongoose| DB[("Temporary MongoDB")]
-  Contracts["TypeScript and Zod · packages/shared"] --> UI
-  Contracts --> API
+  Contracts["Zod schemas · packages/shared"] -->|Request validation| API
   Sample["Fictional data in preview.tsx"] --> Tour["Static tour · dist-preview"]
 ```
 
-The application uses React Query and Axios with a NestJS API. The server checks JWTs, account state, write permissions and record references. It hashes passwords with bcrypt and generates database credentials and a signing key at startup. The browser keeps the session in the current tab. There is no external database setting or server secret to configure. The web client assumes port 5173 and the API assumes port 3000.
+The React client uses [local TypeScript models](apps/web/src/types.ts), TanStack Query and Axios. The NestJS API validates request bodies with shared Zod schemas. The local launcher generates database credentials and a signing key at startup. The web client uses port 5173 and the API uses port 3000.
+
+- `POST /auth/login` compares the password with a bcrypt hash and issues a 30-minute JWT. The browser stores it in the current tab. `POST /auth/logout` invalidates earlier sessions for that account.
+- The server checks the current account and role on protected routes. For example, only Admin can read `GET /audit`. Any signed-in user can list patients. Some optional record links lack consistency checks.
+- `GET /patients/:id/summary` retrieves a patient’s history. The [data model and API guide](docs/data-model.md) follows a case from appointment to invoice, maps the 18 collections, lists permissions for six roles and includes two runnable MongoDB queries.
 
 ## Verification and static tour
 
